@@ -11,6 +11,7 @@
  */
 package com.thoughtworks.xstream.converters.reflection;
 
+import com.thoughtworks.xstream.converters.ConversionException;
 import com.thoughtworks.xstream.core.JVM;
 
 import java.io.ByteArrayInputStream;
@@ -54,6 +55,11 @@ public class PureJavaReflectionProvider implements ReflectionProvider {
 	}
 
 	public Object newInstance(Class type) {
+        if (type == void.class || type == Void.class) {
+            ConversionException ex = new ConversionException("Type void cannot have an instance");
+            ex.add("construction-type", type.getName());
+            throw ex;
+        }
         try {
             Constructor[] constructors = type.getDeclaredConstructors();
             for (int i = 0; i < constructors.length; i++) {

@@ -14,6 +14,8 @@ package com.thoughtworks.xstream.converters.reflection;
 import sun.misc.Unsafe;
 import sun.reflect.ReflectionFactory;
 
+import com.thoughtworks.xstream.converters.ConversionException;
+
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
@@ -70,6 +72,11 @@ public class Sun14ReflectionProvider extends PureJavaReflectionProvider {
 	}
 
     public Object newInstance(Class type) {
+        if (type == void.class || type == Void.class) {
+            ConversionException ex = new ConversionException("Type void cannot have an instance");
+            ex.add("construction-type", type.getName());
+            throw ex;
+        }
         try {
             Constructor customConstructor = getMungedConstructor(type);
             return customConstructor.newInstance(new Object[0]);

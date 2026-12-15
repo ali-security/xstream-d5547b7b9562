@@ -50,14 +50,17 @@ import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.Vector;
+import java.util.regex.Pattern;
 
 import com.thoughtworks.xstream.converters.ConversionException;
 import com.thoughtworks.xstream.converters.Converter;
 import com.thoughtworks.xstream.converters.ConverterLookup;
 import com.thoughtworks.xstream.converters.ConverterRegistry;
 import com.thoughtworks.xstream.converters.DataHolder;
+import com.thoughtworks.xstream.converters.MarshallingContext;
 import com.thoughtworks.xstream.converters.SingleValueConverter;
 import com.thoughtworks.xstream.converters.SingleValueConverterWrapper;
+import com.thoughtworks.xstream.converters.UnmarshallingContext;
 import com.thoughtworks.xstream.converters.basic.BigDecimalConverter;
 import com.thoughtworks.xstream.converters.basic.BigIntegerConverter;
 import com.thoughtworks.xstream.converters.basic.BooleanConverter;
@@ -653,6 +656,8 @@ public class XStream {
         registerConverter(new ExternalizableConverter(mapper, classLoaderReference), PRIORITY_LOW);
 
         registerConverter(new NullConverter(), PRIORITY_VERY_HIGH);
+        // common CVEs blacklist https://x-stream.github.io/security.html#workaround
+        registerConverter(new InternalBlackList(), PRIORITY_VERY_HIGH);
         registerConverter(new IntConverter(), PRIORITY_NORMAL);
         registerConverter(new FloatConverter(), PRIORITY_NORMAL);
         registerConverter(new DoubleConverter(), PRIORITY_NORMAL);
@@ -1813,6 +1818,120 @@ public class XStream {
     public void autodetectAnnotations(boolean mode) {
         if (annotationConfiguration != null) {
             annotationConfiguration.autodetectAnnotations(mode);
+        }
+    }
+
+    /**
+     * Converter rejecting types of the Java runtime that are known to be used as gadgets for attacks (e.g. arbitrary
+     * code execution, denial of service, file deletion or server-side requests) when unmarshalling manipulated input.
+     * It is registered with {@link #PRIORITY_VERY_HIGH}, a converter registered later for one of these types with the
+     * same priority takes precedence.
+     *
+     * @see <a href="https://x-stream.github.io/security.html#workaround">XStream security workarounds</a>
+     */
+    private static class InternalBlackList implements Converter {
+
+        // denied types unless they are exceptions
+        private static final String[] DENIED_TYPES = {
+            "java.lang.ProcessBuilder", //
+            "javax.imageio.ImageIO$ContainsFilter", //
+            "jdk.nashorn.internal.objects.NativeString", //
+            "com.sun.corba.se.impl.activation.ServerTableEntry", //
+            "com.sun.tools.javac.processing.JavacProcessingEnvironment$NameProcessIterator", //
+            "sun.awt.datatransfer.DataTransferer$IndexOrderComparator", //
+            "sun.swing.SwingLazyValue"};
+        private static final Pattern[] DENIED_PATTERNS = {
+            Pattern.compile(".*\\$LazyIterator"), //
+            Pattern.compile(".*\\.Lazy(?:Search)?Enumeration.*"), //
+            Pattern.compile("(?:javax|sun\\.swing)\\..*LazyValue"), //
+            Pattern.compile(".*\\$GetterSetterReflection"), //
+            Pattern.compile(".*\\$PrivilegedGetter"), //
+            Pattern.compile("(?:java|sun)\\.rmi\\..*"), //
+            Pattern.compile("javax\\.crypto\\..*"), //
+            Pattern.compile(".*\\$ServiceNameIterator"), //
+            Pattern.compile(".*\\.ReadAllStream\\$FileStream"), //
+            Pattern.compile("javafx\\.collections\\.ObservableList\\$.*"), //
+            Pattern.compile(".*\\.bcel\\..*\\.util\\.ClassLoader")};
+        private static final Class[] DENIED_TYPE_HIERARCHIES = loadTypes(new String[]{
+            "java.io.InputStream", "java.nio.channels.Channel", "javax.activation.DataSource",
+            "javax.sql.rowset.BaseRowSet"});
+
+        // denied types even if they are exceptions
+        private static final String[] ALWAYS_DENIED_PACKAGES = {"sun.reflect.", "sun.tracing.", "com.sun.corba."};
+        private static final Pattern[] ALWAYS_DENIED_PATTERNS = {
+            Pattern.compile(".*\\.ws\\.client\\.sei\\..*"), //
+            Pattern.compile(".*\\$ProxyLazyValue"), //
+            Pattern.compile("com\\.sun\\.jndi\\..*Enumerat(?:ion|or)"), //
+            Pattern.compile(".*\\$URLData"), //
+            Pattern.compile(".*\\.xsltc\\.trax\\.TemplatesImpl")};
+
+        private static Class[] loadTypes(final String[] names) {
+            final JVM jvm = new JVM();
+            final List types = new ArrayList();
+            for (int i = 0; i < names.length; ++i) {
+                // might be missing in the current Java runtime
+                final Class type = jvm.loadClass(names[i]);
+                if (type != null) {
+                    types.add(type);
+                }
+            }
+            return (Class[])types.toArray(new Class[types.size()]);
+        }
+
+        private static boolean matches(final String name, final Pattern[] patterns) {
+            for (int i = 0; i < patterns.length; ++i) {
+                if (patterns[i].matcher(name).matches()) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public boolean canConvert(final Class type) {
+            if (type == null) {
+                return false;
+            }
+            if (type == void.class || type == Void.class) {
+                return true;
+            }
+            final String name = type.getName();
+            for (int i = 0; i < ALWAYS_DENIED_PACKAGES.length; ++i) {
+                if (name.startsWith(ALWAYS_DENIED_PACKAGES[i])) {
+                    return true;
+                }
+            }
+            if (matches(name, ALWAYS_DENIED_PATTERNS)) {
+                return true;
+            }
+            if (Exception.class.isAssignableFrom(type)) {
+                return false;
+            }
+            for (int i = 0; i < DENIED_TYPES.length; ++i) {
+                if (DENIED_TYPES[i].equals(name)) {
+                    return true;
+                }
+            }
+            if (matches(name, DENIED_PATTERNS)) {
+                return true;
+            }
+            for (int i = 0; i < DENIED_TYPE_HIERARCHIES.length; ++i) {
+                if (DENIED_TYPE_HIERARCHIES[i].isAssignableFrom(type)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public void marshal(final Object source, final HierarchicalStreamWriter writer,
+            final MarshallingContext context) {
+            throw new ConversionException("Unsupported type due to security reasons: "
+                + source.getClass().getName());
+        }
+
+        public Object unmarshal(final HierarchicalStreamReader reader, final UnmarshallingContext context) {
+            final Class type = context.getRequiredType();
+            throw new ConversionException("Unsupported type due to security reasons: "
+                + (type == null ? null : type.getName()));
         }
     }
 
