@@ -202,7 +202,9 @@ public class StaxDriver extends AbstractXmlDriver {
      * @since 1.4
      */
     protected XMLInputFactory createInputFactory() {
-        return XMLInputFactory.newInstance();
+        final XMLInputFactory instance = XMLInputFactory.newInstance();
+        instance.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, Boolean.FALSE);
+        return instance;
     }
 
     /**

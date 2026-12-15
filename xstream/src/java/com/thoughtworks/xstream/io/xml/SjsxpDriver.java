@@ -42,8 +42,10 @@ public class SjsxpDriver extends StaxDriver {
     protected XMLInputFactory createInputFactory() {
         Exception exception = null;
         try {
-            return (XMLInputFactory)Class.forName("com.sun.xml.internal.stream.XMLInputFactoryImpl").newInstance();
-        } catch (InstantiationException e) {
+            final XMLInputFactory instance = (XMLInputFactory)Class.forName("com.sun.xml.internal.stream.XMLInputFactoryImpl").newInstance();
+            instance.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, Boolean.FALSE);
+            return instance;
+        } catch (final InstantiationException e) {
             exception = e;
         } catch (IllegalAccessException e) {
             exception = e;

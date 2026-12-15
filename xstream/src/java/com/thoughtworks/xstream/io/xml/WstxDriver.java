@@ -41,7 +41,9 @@ public class WstxDriver extends StaxDriver {
     }
 
     protected XMLInputFactory createInputFactory() {
-        return new WstxInputFactory();
+        final XMLInputFactory instance = new WstxInputFactory();
+        instance.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, Boolean.FALSE);
+        return instance;
     }
 
     protected XMLOutputFactory createOutputFactory() {

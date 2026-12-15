@@ -41,7 +41,11 @@ public class BEAStaxDriver extends StaxDriver {
     }
 
     protected XMLInputFactory createInputFactory() {
-        return new MXParserFactory();
+        final XMLInputFactory instance = new MXParserFactory();
+        instance.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, Boolean.FALSE);
+//        if (instance.isPropertySupported(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES))
+//            throw new IllegalStateException("Should not support external entities now!");
+        return instance;
     }
 
     protected XMLOutputFactory createOutputFactory() {

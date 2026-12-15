@@ -11,6 +11,7 @@
  */
 package com.thoughtworks.xstream.io.xml;
 
+import com.thoughtworks.xstream.XStreamException;
 import com.thoughtworks.xstream.io.HierarchicalStreamReader;
 import com.thoughtworks.xstream.io.xml.xppdom.XppDom;
 import com.thoughtworks.xstream.io.xml.xppdom.XppFactory;
@@ -73,6 +74,18 @@ public class XppDomReaderTest extends AbstractXMLReaderTest {
         xmlReader.moveDown();
         assertEquals("empty", xmlReader.getNodeName());
         assertEquals(0, xmlReader.getAttributeCount());
+    }
+
+    public void testIsXXEVulnerableWithExternalGeneralEntity() throws Exception {
+        try {
+            super.testIsXXEVulnerableWithExternalGeneralEntity();
+            fail("Thrown " + XStreamException.class.getName() + " expected");
+        } catch (final XStreamException e) {
+            final String message = e.getMessage();
+            if (message.indexOf("resolve entity") < 0) {
+                throw e;
+            }
+        }
     }
 
 }

@@ -11,14 +11,46 @@
  */
 package com.thoughtworks.xstream.io.xml;
 
-import com.thoughtworks.xstream.io.HierarchicalStreamReader;
-
 import java.io.StringReader;
 
+import com.thoughtworks.xstream.XStreamException;
+import com.thoughtworks.xstream.core.JVM;
+import com.thoughtworks.xstream.io.HierarchicalStreamReader;
+
+
 public class StaxReaderTest extends AbstractXMLReaderTest {
-    protected HierarchicalStreamReader createReader(String xml) throws Exception {
-        StaxDriver driver = new StaxDriver();
+    protected HierarchicalStreamReader createReader(final String xml) throws Exception {
+        final StaxDriver driver = new StaxDriver();
         return driver.createReader(new StringReader(xml));
+    }
+
+    public void testIsXXEVulnerableWithExternalGeneralEntity() throws Exception {
+        try {
+            super.testIsXXEVulnerableWithExternalGeneralEntity();
+        } catch (final XStreamException e) {
+            final String message = e.getMessage();
+            if (message.indexOf("external entity") < 0) {
+                throw e;
+            }
+        }
+    }
+
+    public void testIsXXEVulnerableWithExternalParameterEntity() throws Exception {
+        try {
+            super.testIsXXEVulnerableWithExternalParameterEntity();
+            fail("Thrown " + XStreamException.class.getName() + " expected");
+        } catch (final XStreamException e) {
+            final String message = e.getMessage();
+            if (message.indexOf("external entity") < 0) {
+                if (JVM.is16() && message.indexOf("com.wutka.dtd.DTDParseException") >= 0) {
+                    System.err.println("BEAStaxReader was selected as default StAX driver for StaxReaderTest!");
+                } else if (message.replaceAll("[:space:]", "").endsWith("null")) {
+                    System.err.println("BEAStaxReader was selected as default StAX driver for StaxReaderTest!");
+                } else {
+                    throw e;
+                }
+            }
+        }
     }
 
     // inherits tests from superclass

@@ -11,6 +11,7 @@
  */
 package com.thoughtworks.xstream.io.binary;
 
+import com.thoughtworks.xstream.XStreamException;
 import com.thoughtworks.xstream.io.HierarchicalStreamReader;
 import com.thoughtworks.xstream.io.HierarchicalStreamWriter;
 import com.thoughtworks.xstream.io.copy.HierarchicalStreamCopier;
@@ -89,6 +90,18 @@ public class BinaryStreamTest extends AbstractXMLReaderTest {
             new BinaryStreamReader(in);
             fail("Thrown " + InputManipulationException.class.getName() + " expected");
         } catch (final InputManipulationException e) {
+        }
+    }
+
+    public void testIsXXEVulnerableWithExternalGeneralEntity() throws Exception {
+        try {
+            super.testIsXXEVulnerableWithExternalGeneralEntity();
+            fail("Thrown " + XStreamException.class.getName() + " expected");
+        } catch (final XStreamException e) {
+            final String message = e.getMessage();
+            if (message.indexOf("resolve entity") < 0) {
+                throw e;
+            }
         }
     }
 }
